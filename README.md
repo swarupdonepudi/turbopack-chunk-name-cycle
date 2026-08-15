@@ -37,15 +37,17 @@ Content hashing is production-only (`next_client/context.rs:619-648`); the non-h
 
 ## Why this app does not hang (yet)
 
-Three shapes were tried here, none reproduce at small scale:
+Five shapes were tried here, none reproduce at small scale:
 
 1. Two modules mutually `import()`ing each other under one parent — defused by availability info: the loader short-circuits when the target is already available in the parent group (`async_chunk/module.rs:68-85`).
 2. 40 sibling modules (each `import()`ed from the page) forming a module-level dynamic-import ring — builds fine.
 3. Same, plus shared static libraries to invite chunk merging — builds fine.
+4. Same, with extreme merge pressure via `experimental.turbopackChunking` (`minChunkSize: 500000`, `maxChunkCountPerGroup: 2`, `maxMergeChunkSize: 5000000`) — builds fine.
+5. The current shape: three pages statically sharing a registry module (placing it in the shared client chunk group — `get_app_client_shared_chunk_group` was among the hardest-awaited tasks in the real freeze) that dynamically dispatches into the 40-module ring, plus the extreme merge settings — builds fine.
 
 The missing ingredient is the chunk-level ring: production chunk merging (`min_chunk_size: 50_000`, `max_merge_chunk_size: 200_000`, `max_chunk_count_per_group: 40`) must place mutually-referencing async loaders into chunks that reach each other — which evidently requires a larger/more entangled graph than this toy app. The affected real app has ~24k modules and several hundred `import()` sites in a registry pattern.
 
 ## Layout
 
-- `app/`, `modules/` — the current (attempt 3) shape: 40 registry entries with a dynamic-import ring plus shared static libraries.
+- `app/`, `modules/` — the current (attempt 5) shape: reproduction-template scaffold, three pages sharing a dynamic-dispatch registry over a 40-entry mutual dynamic-import ring, shared static libraries, extreme merge settings.
 - Build: `npm install && npx next build` (completes today; the bug needs the larger graph shape described above).
